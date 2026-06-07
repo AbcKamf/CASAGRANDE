@@ -117,8 +117,24 @@ def load_demo_data():
     return pd.DataFrame(rows)
 
 if uploaded_file:
-    df = pd.read_csv(uploaded_file)
-    source = "📂 Dataset cargado por el usuario"
+    # Auto-detectar delimitador: prueba coma, punto y coma y tabulación
+    raw = uploaded_file.read()
+    for enc in ["utf-8", "latin-1", "utf-8-sig"]:
+        try:
+            text = raw.decode(enc)
+            break
+        except Exception:
+            text = raw.decode("latin-1")
+    # Detectar delimitador contando ocurrencias en la primera línea
+    first_line = text.split("\n")[0]
+    delimiters = {",": first_line.count(","), ";": first_line.count(";"), "\t": first_line.count("\t")}
+    sep = max(delimiters, key=delimiters.get)
+    try:
+        df = pd.read_csv(StringIO(text), sep=sep)
+        source = f"📂 Dataset cargado por el usuario (delimitador detectado: '{sep}')"
+    except Exception as e:
+        st.error(f"No se pudo leer el archivo: {e}")
+        st.stop()
 else:
     df = load_demo_data()
     source = "🔬 Dataset de demostración (500 registros simulados)"
@@ -126,7 +142,12 @@ else:
 # Normalizar columnas mínimas
 required_cols = {"job_title", "experience_level", "salary_in_usd", "company_size", "remote_ratio"}
 if not required_cols.issubset(df.columns):
-    st.error("El CSV no contiene las columnas esperadas. Usa el dataset de Kaggle recomendado.")
+    st.error(
+        f"⚠️ El CSV no contiene las columnas esperadas.\n\n"
+        f"**Columnas encontradas:** {list(df.columns)}\n\n"
+        f"**Columnas requeridas:** {list(required_cols)}\n\n"
+        "Asegúrate de usar el dataset **Jobs in Data** de Kaggle."
+    )
     st.stop()
 
 # ─────────────────────────────────────────────
